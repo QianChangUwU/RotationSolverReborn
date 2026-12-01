@@ -1,4 +1,4 @@
-using RebornMaterial;
+﻿using RebornMaterial;
 
 namespace RotationSolver.UI;
 
@@ -19,7 +19,7 @@ public partial class MainWindow
 			&& config.UiElementScale == defaults.UiElementScale
 			&& config.UiPaddingScale == defaults.UiPaddingScale
 			&& config.UiMotionScale == defaults.UiMotionScale;
-		if (M3Widgets.Button("##ui_reset_sizes", "Reset sizes", M3ButtonStyle.Text, FontAwesomeIcon.Undo, enabled: !isDefault))
+		if (M3Widgets.Button("##ui_reset_sizes", Loc.T("Reset sizes"), M3ButtonStyle.Text, FontAwesomeIcon.Undo, enabled: !isDefault))
 		{
 			config.UiTextScale = defaults.UiTextScale;
 			config.UiElementScale = defaults.UiElementScale;

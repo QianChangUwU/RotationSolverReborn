@@ -1,4 +1,4 @@
-using RebornMaterial;
+﻿using RebornMaterial;
 using RotationSolver.UI.SearchableConfigs;
 
 namespace RotationSolver.UI;
@@ -24,7 +24,7 @@ public partial class MainWindow
 		CenterInSidebar(width, M3Widgets.IconButtonSize);
 		var open = RailSearchOpen;
 		if (!M3Widgets.IconToggle("##rsr_search_toggle", FontAwesomeIcon.Search, ref open,
-			open ? "Close search" : UiString.ConfigWindow_Searching.GetDescription()))
+			open ? Loc.T("Close search") : UiString.ConfigWindow_Searching.GetDescription()))
 		{
 			return;
 		}
