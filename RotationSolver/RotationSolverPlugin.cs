@@ -42,6 +42,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	private static readonly Random _random = new();
 
 	internal static IPCProvider IPCProvider { get; private set; } = null!;
+	private static volatile bool _disposed;
 
 	public RotationSolverPlugin(IDalamudPluginInterface pluginInterface)
 	{
@@ -50,6 +51,12 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		M3.ElementBaseline = 0.75f;
 		M3.Initialize(pluginInterface, Service.Config);
 		M3Tooltip.Handler = ImguiTooltips.ShowTooltip;
+
+		M3Brand.Name = Name;
+		M3Brand.Version = typeof(RotationSolverPlugin).Assembly.GetName().Version?.ToString() ?? string.Empty;
+		M3Brand.FallbackIcon = FontAwesomeIcon.Fire;
+		M3Brand.LogoCornerFraction = 0.047f;
+		M3Brand.SetLogoResource(typeof(RotationSolverPlugin).Assembly, "RotationSolver.Images.Logo.png");
 
 		_dis.Add(new Service());
 
@@ -87,16 +94,17 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 	public async Task LoadAsync(CancellationToken cancellationToken)
 	{
+		_disposed = false;
 		var textureWarmupTask = Svc.Framework.Run(() =>
 		{
 			_ = ThreadLoadImageHandler.TryGetIconTextureWrap(0, true, out _);
-		}, cancellationToken);
+		});
 
 		try
 		{
 			if (File.Exists(Svc.PluginInterface.ConfigFile.FullName))
 			{
-				var json = await File.ReadAllTextAsync(Svc.PluginInterface.ConfigFile.FullName, cancellationToken);
+				var json = await File.ReadAllTextAsync(Svc.PluginInterface.ConfigFile.FullName);
 				var oldConfigs = JsonConvert.DeserializeObject<Configs>(json) ?? new Configs();
 
 				var newConfigs = Configs.Migrate(oldConfigs);
@@ -120,19 +128,16 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 		Loc.ClientIsChinese = Svc.ClientState.ClientLanguage.ToString().Contains("Chinese", StringComparison.OrdinalIgnoreCase);
 
-		await OtherConfiguration.InitAsync(cancellationToken);
+		await OtherConfiguration.InitAsync();
 
-		try
-		{
-			await textureWarmupTask;
-		}
-		catch (OperationCanceledException)
-		{
-			PluginLog.Warning("Texture warmup was canceled; continuing plugin load.");
-		}
+		await textureWarmupTask;
 
 		await Svc.Framework.Run(() =>
 		{
+			if (_disposed)
+			{
+				return;
+			}
 
 			MajorUpdater.Enable();
 			AutoAttackUpdater.Enable();
@@ -150,7 +155,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			ClientState_TerritoryChanged(Svc.ClientState.TerritoryType);
 
 			ChangeUITranslation();
-		}, CancellationToken.None);
+		});
 	}
 
 	private static void BackupUnreadableConfig()
@@ -174,6 +179,11 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		var delay = TimeSpan.FromSeconds(_random.Next(4, 6));
 		_ = Svc.Framework.RunOnTick(() =>
 		{
+			if (_disposed)
+			{
+				return;
+			}
+
 			_ = Service.Config.DutyEnd.AddMacro();
 
 			if (Service.Config.AutoOffWhenDutyCompleted)
@@ -186,6 +196,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	private static void ClientState_TerritoryChanged(uint id)
 	{
 		DataCenter.ResetAllRecords();
+		MacroUpdater.Clear();
 
 		if (id == 0)
 		{
@@ -193,7 +204,12 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			return;
 		}
 
-		var territory = Service.GetSheet<TerritoryType>().GetRow(id);
+		if (!Service.GetSheet<TerritoryType>().TryGetRow(id, out var territory))
+		{
+			PluginLog.Warning($"Unknown territory id: {id}");
+			return;
+		}
+
 		DataCenter.Territory = new TerritoryInfo(territory);
 
 		try
@@ -242,6 +258,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			return;
 		}
 
+		M3Window.DefaultDensity = Service.Config.UiCompactLayout ? M3Density.Tight : M3Density.Compact;
 		M3.BeginFrame();
 		windowSystem.Draw();
 	}
@@ -384,6 +401,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 	public async ValueTask DisposeAsync()
 	{
+		_disposed = true;
 		MajorUpdater.Dispose();
 
 		ActionTracer.Shutdown();
@@ -398,6 +416,8 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		ActionManagerEx.DisposeInstance();
 		BMRPlanUpdater.Disable();
 		ActionContextMenu.Dispose();
+		IPCProvider?.Dispose();
+		ActionUpdater.Dispose();
 		Svc.PluginInterface.UiBuilder.OpenConfigUi -= OnOpenConfigUi;
 		Svc.PluginInterface.UiBuilder.OpenMainUi -= OnOpenConfigUi;
 		Svc.PluginInterface.UiBuilder.Draw -= OnDraw;
@@ -421,6 +441,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		BMRInfo_IPCSubscriber.Dispose();
 		BMRTimeline_IPCSubscriber.Dispose();
 		BMRPlan_IPCSubscriber.Dispose();
+		BMRCrucible_IPCSubscriber.Dispose();
 		Wrath_IPCSubscriber.Dispose();
 
 		await saveLists;

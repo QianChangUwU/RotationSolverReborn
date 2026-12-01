@@ -44,7 +44,7 @@ public partial class MainWindow
 
 	internal bool IsMinimized => _fold.IsMinimized;
 
-	private M3WindowBrand Brand => new(GetLogoTexture(), Loc.T("RSR Settings"));
+	private static M3WindowBrand Brand => M3Brand.For(Loc.T("RSR Settings"));
 
 	internal void Restore()
 	{
